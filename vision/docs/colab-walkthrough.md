@@ -69,15 +69,19 @@ training would run on CPU with no error, just 10-50x slower. `False` => Runtime
 ## Step 4 — Reproduce the dataset (cell; reusable scripts)
 
 ```python
-!python import_dataset.py --n 1200 --seed 42
-!python -m src.vision.split
+!python import_dataset.py --n-train 4000 --n-test 400 --seed 42
+!python -m src.vision.split --respect-source
 !python -m src.vision.dataset
 ```
-- `import_dataset.py --n 1200 --seed 42` — downloads the public Seraphim drone
-  set, takes the SAME reproducible 1200 images (seed fixes it), lands them in
-  `data/frames` + `data/labels`. **More data is usually the single biggest
-  accuracy win**, so we pull more than the old 600. The zip has ~900 MB of
-  images; raise `--n` further if you want (it caps at how many are in the batch).
+- `import_dataset.py --n-train 4000 --n-test 400 --seed 42` — downloads the
+  public Seraphim set and imports 4000 TRAIN/VAL images plus 400 TEST images.
+  **More data is usually the single biggest accuracy win.** For data hygiene the
+  train/val images come from the dataset's `train/` batches and the test images
+  from the separate `test/` batch, so a near-duplicate is far less likely to sit
+  in both train and test. This downloads **several GB** (4 train batches), so it
+  takes longer than before — be patient on the first cell.
+- `split.py --respect-source` — keeps the two sources apart: `-te-` clips go to
+  TEST, `-tr-` clips are split into train/val only.
 - `split.py` — divides into train/val/test **by clip** (no leakage). Each public
   image is its own one-frame clip.
 - `dataset.py` — copies into YOLO's expected `train/val/test` + `images/labels`

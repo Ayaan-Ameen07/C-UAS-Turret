@@ -55,10 +55,46 @@ def assign_clips(clip_ids: list[str], fracs: dict, seed: int):
     return {"train": train, "val": val, "test": test}
 
 
+def assign_clips_by_source(clip_ids: list[str], fracs: dict, seed: int):
+    """Honor source-tagged clip ids from import_dataset.py.
+
+    `seraphim-te-*` clips are reserved for the TEST split (they come from a
+    separate dataset batch). `seraphim-tr-*` clips are split between train and
+    val only, using the train:val ratio from the config. Any other clip id
+    (e.g. our own hangar footage) falls back to the normal 3-way split so this
+    flag is safe to leave on.
+    """
+    te = [c for c in clip_ids if c.startswith("seraphim-te-")]
+    tr = [c for c in clip_ids if c.startswith("seraphim-tr-")]
+    other = [c for c in clip_ids if c not in te and c not in tr]
+
+    rng = random.Random(seed)
+    rng.shuffle(tr)
+    # Split the train-sourced clips into train/val by the configured ratio.
+    denom = fracs["train"] + fracs["val"]
+    train_frac = fracs["train"] / denom if denom else 1.0
+    n_train = round(len(tr) * train_frac)
+    train = tr[:n_train]
+    val = tr[n_train:]
+
+    # Any non-seraphim clips: fall back to a normal 3-way split and merge in.
+    if other:
+        fb = assign_clips(other, fracs, seed)
+        train += fb["train"]
+        val += fb["val"]
+        te = list(te) + fb["test"]
+
+    return {"train": train, "val": val, "test": te}
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config")
+    p.add_argument("--respect-source", action="store_true",
+                   help="keep import_dataset.py's source-tagged clips apart: "
+                        "'seraphim-te-*' -> test only, 'seraphim-tr-*' -> "
+                        "train/val only (reduces train/test duplication)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -77,7 +113,14 @@ def main(argv: list[str] | None = None) -> int:
               "Record more clips across different conditions before trusting "
               "any metrics.")
 
-    assignment = assign_clips(list(groups.keys()), cfg["split"], cfg["split"]["seed"])
+    if args.respect_source:
+        print("Source-aware split: seraphim '-te-' clips -> test, "
+              "'-tr-' clips -> train/val.")
+        assignment = assign_clips_by_source(list(groups.keys()), cfg["split"],
+                                            cfg["split"]["seed"])
+    else:
+        assignment = assign_clips(list(groups.keys()), cfg["split"],
+                                  cfg["split"]["seed"])
 
     summary = []
     empty = []
