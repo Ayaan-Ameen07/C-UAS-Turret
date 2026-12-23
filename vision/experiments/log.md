@@ -26,6 +26,30 @@ Copy the template for each run. Newest at the top.
 
 <!-- runs go below, newest first -->
 
+### Run 2026-12-22-01 — Seraphim v3 (hard negatives)
+- **Goal / hypothesis:** v2 had never seen an image with no drone. Adding ~1000
+  "no drone" sky images (birds, insects, planes, helis, empty sky) should cut
+  false lock-ons without hurting recall.
+- **Dataset:** v2 data (4000 train/val + 400 test Seraphim) + 996 hard negatives
+  from DARA096 (MIT), 70 videos, one clip per video. Split: train 3827 / val 1092
+  / test 477 (77 of the test images are negatives). Seed 42.
+- **Model / settings:** yolo11n.pt fine-tuned, 40 epochs, imgsz 960, batch 16,
+  patience 20. Colab T4, driven from Kiro through the Colab MCP server.
+  Checkpoints written straight to Google Drive.
+- **Results (TEST set; v2 scored on the same set for comparison):**
+  - false lock-ons @ conf 0.5: **2 / 77 (2.6%)**, v2: 13 / 77 (16.9%)
+  - false lock-ons @ conf 0.7: 0 / 77
+  - precision: 0.942 (v2 0.919)   recall: 0.754 (v2 0.742)
+  - mAP@50: 0.746 (v2 0.736)   mAP@50-95: 0.480 (v2 0.471)
+- **Failures seen:** recall is still ~0.75 (misses ~25% of drones); the same
+  small/far-drone weakness as v2. Did not inspect the prediction grid.
+- **Next action:** v3 is the current best. Consider raising the firing threshold
+  to 0.7 (0 false lock-ons here) after checking how much recall it costs. The
+  real test is still our own Arducam hangar footage. Logos/screens are not yet
+  covered as negatives.
+- **Note:** the browser lost its Colab connection twice; the runtime kept
+  training both times because the job ran in the background.
+
 ### Run 2026-12-06-01 — Seraphim v2 (more data + honest test set)
 - **Goal / hypothesis:** more data (4000 vs 1200) should give a better detector;
   and sourcing the test set from a SEPARATE Seraphim batch should remove the
