@@ -70,9 +70,18 @@ training would run on CPU with no error, just 10-50x slower. `False` => Runtime
 
 ```python
 !python import_dataset.py --n-train 4000 --n-test 400 --seed 42
+!python import_negatives.py --n 1000 --seed 42      # hard negatives (no drone)
 !python -m src.vision.split --respect-source
 !python -m src.vision.dataset
 ```
+- `import_negatives.py --n 1000` — adds 1000 sky images that contain **no
+  drone** (birds, insects, airplanes, helicopters, empty sky) from the
+  DARA096 dataset (MIT license), each with an EMPTY label. They teach the model
+  what NOT to fire at. Each source video is one clip, so a video never sits in
+  both train and test. Run it AFTER `import_dataset.py` (that script clears and
+  re-imports only `seraphim-*` files; this one only `neg-*` files).
+- With negatives in the test set, `evaluate.py` also prints **false lock-ons**:
+  how many no-drone test images the model would fire on.
 - `import_dataset.py --n-train 4000 --n-test 400 --seed 42` — downloads the
   public Seraphim set and imports 4000 TRAIN/VAL images plus 400 TEST images.
   **More data is usually the single biggest accuracy win.** For data hygiene the
