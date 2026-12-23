@@ -3,10 +3,34 @@
 Our own trained detectors (the real deliverable). Auto-downloaded pretrained
 weights (`yolo11n.pt` etc.) stay gitignored; these do not.
 
-**Current best: `drone-yolo11n-seraphim-v2.pt`** — honest test numbers and the
-highest precision (what matters for a laser turret).
+**Current best: `drone-yolo11n-seraphim-v3.pt`**: trained with hard negatives,
+it fires on far fewer no-drone images than v2.
 
-## drone-yolo11n-seraphim-v2.pt  (current)
+## drone-yolo11n-seraphim-v3.pt  (current)
+
+- **What:** YOLO11n fine-tuned to detect one class, `drone`, trained WITH hard
+  negatives (sky images containing no drone).
+- **Trained on:** the v2 data (4000 Seraphim train/val images, 400-image test set
+  from a separate batch) **plus 996 hard negatives** from the DARA096 dataset
+  (MIT): birds, insects, airplanes, helicopters and empty sky, from 70 videos,
+  each with an empty label. Each video is one clip, so no video spans splits.
+  `import_dataset.py --n-train 4000 --n-test 400 --seed 42`,
+  `import_negatives.py --n 1000 --seed 42`, `split.py --respect-source`.
+- **Settings:** 40 epochs, imgsz 960, batch 16, patience 20. Colab T4.
+- **Test set:** 477 images: 400 drone images + 77 no-drone images.
+
+| metric (same test set) | v2 | **v3** |
+|---|---|---|
+| false lock-ons @ conf 0.5 | 13 / 77 (16.9%) | **2 / 77 (2.6%)** |
+| false lock-ons @ conf 0.7 | n/a | **0 / 77** |
+| precision | 0.919 | **0.942** |
+| recall | 0.742 | **0.754** |
+| mAP@50 | 0.736 | **0.746** |
+| mAP@50-95 | 0.471 | **0.480** |
+
+Hard negatives cut false lock-ons by about 6.5x without costing any recall.
+
+## drone-yolo11n-seraphim-v2.pt  (superseded)
 
 - **What:** YOLO11n fine-tuned to detect one class, `drone`.
 - **Trained on:** Seraphim set, **4000 train/val images** from the dataset's
