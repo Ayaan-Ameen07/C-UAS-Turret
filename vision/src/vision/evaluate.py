@@ -34,7 +34,33 @@ def _count_split(dataset_dir: Path, split: str) -> int:
     return sum(1 for p in img_dir.iterdir() if p.is_file())
 
 
-def _append_log_entry(cfg: dict, weights: Path, conf: float, metrics) -> None:
+def _false_lock_ons(model, cfg: dict, conf: float) -> tuple[int, int] | None:
+    """Count TEST images with NO drone where the model would still fire.
+
+    A "negative" is a test image whose label file is empty (no drone in it).
+    A false lock-on is any detection at or above the firing threshold on one of
+    those images. Returns (n_false, n_negatives), or None if the test set has
+    no negatives.
+    """
+    test_dir = cfg["paths"]["dataset"] / "test"
+    negatives = []
+    for lbl in (test_dir / "labels").glob("*.txt"):
+        if not lbl.read_text().strip():
+            img = test_dir / "images" / (lbl.stem + ".jpg")
+            if img.exists():
+                negatives.append(str(img))
+    if not negatives:
+        return None
+    n_false = 0
+    for i in range(0, len(negatives), 32):   # batches keep memory bounded
+        for r in model.predict(negatives[i:i + 32], conf=conf, verbose=False):
+            if r.boxes is not None and len(r.boxes) > 0:
+                n_false += 1
+    return n_false, len(negatives)
+
+
+def _append_log_entry(cfg: dict, weights: Path, conf: float, metrics,
+                      fl: tuple[int, int] | None = None) -> None:
     """Append a filled-in run entry to experiments/log.md.
 
     Captures the numbers automatically (date, weights, dataset size, conf,
@@ -67,7 +93,10 @@ def _append_log_entry(cfg: dict, weights: Path, conf: float, metrics) -> None:
         f"  - mAP@50-95: {_fmt(lambda: metrics.box.map)}\n"
         f"  - precision: {_fmt(lambda: metrics.box.mp)}   "
         f"recall: {_fmt(lambda: metrics.box.mr)}\n"
-        f"- **Failures seen:** _(open eval images, note what the misses share)_\n"
+        + (f"  - false lock-ons: {fl[0]} of {fl[1]} no-drone test images "
+           f"({fl[0] / fl[1]:.1%}) fired at conf {conf}\n" if fl else
+           "  - false lock-ons: n/a (no negative images in the test set)\n")
+        + f"- **Failures seen:** _(open eval images, note what the misses share)_\n"
         f"- **Next action:** _(what data/change to try next)_\n"
     )
 
@@ -129,10 +158,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"(could not read summary metrics cleanly: {e})")
         print("See the eval run folder for plots (PR curve, confusion matrix).")
 
+    # False lock-ons: the turret-specific number (fires on an image with no drone).
+    fl = _false_lock_ons(model, cfg, conf)
+    if fl:
+        print(f"  false lock-ons: {fl[0]} of {fl[1]} no-drone images "
+              f"({fl[0] / fl[1]:.1%}) at conf {conf}")
+    else:
+        print("  false lock-ons: n/a (test set has no negative images)")
+
     # Auto-log the run (required by the AI requirements). --no-log opts out.
     if not args.no_log:
         try:
-            _append_log_entry(cfg, weights, conf, metrics)
+            _append_log_entry(cfg, weights, conf, metrics, fl)
         except Exception as e:
             print(f"(could not write log entry: {e})")
 
